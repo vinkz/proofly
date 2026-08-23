@@ -121,11 +121,9 @@ export default async function DashboardPage({
       ? (rawStandardRates as Record<string, unknown>).cp12
       : null;
   const hasStandardRate = !!(cp12Rate && Number(cp12Rate) > 0);
-  const accountSetupIncomplete =
-    !certificateProfileComplete ||
-    invoiceMissingFields.length > 0 ||
-    !signatureSaved ||
-    !hasStandardRate;
+  // Only the fields a certificate legally needs earn a prompt. Invoice details,
+  // a saved signature and standard rates are conveniences: they show as the
+  // card's "Optional" row and must never nag an engineer who can already issue.
   const completionJobs = activeJobs
     .filter((job) => isIssuedJob(job))
     .sort((a, b) => new Date(b.created_at ?? '').getTime() - new Date(a.created_at ?? '').getTime());
@@ -224,7 +222,7 @@ export default async function DashboardPage({
         )}
       </section>
 
-      {latestRequest && accountSetupIncomplete ? (
+      {latestRequest && !certificateProfileComplete ? (
         <section className="space-y-2">
           <div className="flex items-center gap-2 px-0.5">
             <h2 className="text-[13px] font-medium text-[var(--color-text-primary)]">Account setup</h2>

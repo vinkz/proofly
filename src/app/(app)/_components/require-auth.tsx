@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
-import { getOnboardingStep, isOnboardingProfileComplete } from '@/lib/onboarding-profile';
+import { getOnboardingStep, hasStartedOnboarding, isOnboardingProfileComplete } from '@/lib/onboarding-profile';
 import { getSupabaseUser, supabaseServerReadOnly } from '@/lib/supabaseServer';
 
 function getCurrentPathname(requestHeaders: Headers) {
@@ -59,7 +59,14 @@ export default async function RequireAuth({ children }: { children: ReactNode })
       (profile as { onboarding_complete?: boolean | null } | null)?.onboarding_complete === true &&
       isOnboardingProfileComplete(profile);
 
-    if (!complete) {
+    // Force the wizard only for an engineer who has never been through it.
+    // Once they have saved a step, "Save for later" has to mean something:
+    // that button pushes to /dashboard, so bouncing them back here strands
+    // them in a loop with no exit but finishing. The outstanding fields still
+    // surface on the dashboard (GetStartedCard), and the flows that legally
+    // need them — job and certificate creation — stay hard-gated on
+    // isOnboardingProfileComplete.
+    if (!complete && !hasStartedOnboarding(profile)) {
       redirect(`/onboarding?step=${getOnboardingStep(profile)}`);
     }
   }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { safeInternalPath } from '@/lib/safe-redirect';
 
-import { getOnboardingStep, isOnboardingProfileComplete } from '@/lib/onboarding-profile';
+import { getOnboardingStep, hasStartedOnboarding, isOnboardingProfileComplete } from '@/lib/onboarding-profile';
 import { supabaseServerAction } from '@/lib/supabaseServer';
 
 export async function GET(request: Request) {
@@ -50,9 +50,12 @@ export async function GET(request: Request) {
   const onboardingComplete = (profile as { onboarding_complete?: boolean | null } | null)?.onboarding_complete ?? null;
   const needsOnboarding = onboardingComplete !== true || !isOnboardingProfileComplete(profile as Record<string, unknown>);
   const safeNext = safeInternalPath(next, null);
-  const destination = needsOnboarding
-    ? `/onboarding?step=${getOnboardingStep(profile as Record<string, unknown>)}`
-    : safeNext ?? '/dashboard';
+  // First run sends them to the wizard; a returning engineer who chose "Save
+  // for later" must not be re-trapped in it at every login.
+  const destination =
+    needsOnboarding && !hasStartedOnboarding(profile as Record<string, unknown>)
+      ? `/onboarding?step=${getOnboardingStep(profile as Record<string, unknown>)}`
+      : safeNext ?? '/dashboard';
 
   return NextResponse.redirect(new URL(destination, url.origin));
 }
