@@ -23,8 +23,11 @@ export function GetStartedCard({
   const [dismissed, setDismissed] = useState(false);
   const optionalInvoiceComplete = invoiceMissingFields.length === 0;
   const frictionlessSetupComplete = optionalInvoiceComplete && signatureSaved && hasStandardRate;
-  const allPrereqsDone = certificateProfileComplete && frictionlessSetupComplete;
-  const canDismiss = allPrereqsDone;
+  // Dismissible as soon as the engineer can legally issue a certificate. The
+  // frictionless extras below (invoice details, saved signature, standard
+  // rates) stay visible and clearly marked Optional, but they must never hold
+  // this card open — no certificate needs them, so nagging for them is noise.
+  const canDismiss = certificateProfileComplete;
   const primaryHref = certificateProfileComplete ? '/jobs/new' : '/settings?setup=certificate';
   const primaryLabel = certificateProfileComplete ? 'Create first certificate' : 'Complete profile';
   const invoiceDetailsMissing = invoiceMissingFields.some((field) => field !== 'CP12 standard rate');
