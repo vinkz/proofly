@@ -41,14 +41,19 @@ function hasValue(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+// The engineer's name can be held in either column. Every gate and every
+// "where do I send them" decision must read it the same way — if the gate and
+// the router disagree about which field is missing, the router sends the
+// engineer to a step that cannot satisfy the gate, and they loop.
+function engineerNameValue(profile: Partial<OnboardingProfileShape> | null | undefined) {
+  return profile?.default_engineer_name ?? profile?.full_name;
+}
+
 export function isOnboardingProfileComplete(profile: Partial<OnboardingProfileShape> | null | undefined) {
   if (!profile) return false;
 
   return ONBOARDING_REQUIRED_FIELDS.every(({ key }) => {
-    const value =
-      key === 'default_engineer_name'
-        ? profile.default_engineer_name ?? profile.full_name
-        : profile[key];
+    const value = key === 'default_engineer_name' ? engineerNameValue(profile) : profile[key];
     if (!hasValue(value)) return false;
     if (key === 'gas_safe_number') return GAS_SAFE_NUMBER_PATTERN.test(String(value).trim());
     if (key === 'default_engineer_id') return ENGINEER_ID_CARD_NUMBER_PATTERN.test(String(value).trim());
@@ -60,10 +65,7 @@ export function getMissingOnboardingFields(profile: Partial<OnboardingProfileSha
   if (!profile) return ONBOARDING_REQUIRED_FIELDS.map((field) => field.label);
 
   return ONBOARDING_REQUIRED_FIELDS.filter(({ key }) => {
-    const value =
-      key === 'default_engineer_name'
-        ? profile.default_engineer_name ?? profile.full_name
-        : profile[key];
+    const value = key === 'default_engineer_name' ? engineerNameValue(profile) : profile[key];
     if (!hasValue(value)) return true;
     if (key === 'gas_safe_number') return !GAS_SAFE_NUMBER_PATTERN.test(String(value).trim());
     if (key === 'default_engineer_id') return !ENGINEER_ID_CARD_NUMBER_PATTERN.test(String(value).trim());
@@ -71,30 +73,48 @@ export function getMissingOnboardingFields(profile: Partial<OnboardingProfileSha
   }).map((field) => field.label);
 }
 
+// Wizard steps, mirroring `steps` in onboarding-wizard.tsx:
+// 1 "About you", 2 "Your business (optional)", 3 "Engineer details".
+const STEP_ABOUT_YOU = 1;
+const STEP_BUSINESS = 2;
+const STEP_ENGINEER_DETAILS = 3;
+
+// Signup collects only an email and a password, so a saved engineer name can
+// only have come from the wizard (or Settings). That makes it a reliable "this
+// engineer has been through onboarding at least once" marker — which is what
+// lets callers honour "Save for later" instead of forcing the wizard forever.
+export function hasStartedOnboarding(profile: Partial<OnboardingProfileShape> | null | undefined) {
+  if (!profile) return false;
+  // Deliberately looser than engineerNameValue(): either column carrying a name
+  // means they typed something here, even if the other is blank.
+  return hasValue(profile.full_name) || hasValue(profile.default_engineer_name);
+}
+
 export function getOnboardingStep(profile: Partial<OnboardingProfileShape> | null | undefined) {
-  if (
-    !hasValue(profile?.full_name) ||
-    !hasValue(profile?.date_of_birth) ||
-    !hasValue(profile?.profession)
-  ) {
-    return 1;
+  // Route to whichever legally-required field is actually blocking completion,
+  // and only then to merely-unfilled ones. Routing by "first step with any
+  // empty field" strands anyone who skipped the optional business step: step 2
+  // cannot change their completeness, so the gate sends them straight back to
+  // it, forever. The blocking fields are the ones in ONBOARDING_REQUIRED_FIELDS.
+  if (!hasValue(engineerNameValue(profile))) return STEP_ABOUT_YOU;
+  if (!GAS_SAFE_NUMBER_PATTERN.test(String(profile?.gas_safe_number ?? '').trim())) {
+    return STEP_ENGINEER_DETAILS;
   }
 
+  // Nothing is blocking any more — resume at the first step still missing
+  // recommended detail, so a returning engineer lands somewhere useful.
+  if (!hasValue(profile?.date_of_birth) || !hasValue(profile?.profession)) return STEP_ABOUT_YOU;
   if (
     !hasValue(profile?.company_name) ||
     !hasValue(profile?.company_address) ||
     !hasValue(profile?.company_postcode) ||
     !hasValue(profile?.company_phone)
   ) {
-    return 2;
+    return STEP_BUSINESS;
+  }
+  if (!ENGINEER_ID_CARD_NUMBER_PATTERN.test(String(profile?.default_engineer_id ?? '').trim())) {
+    return STEP_ENGINEER_DETAILS;
   }
 
-  if (
-    !GAS_SAFE_NUMBER_PATTERN.test(String(profile?.gas_safe_number ?? '').trim()) ||
-    !ENGINEER_ID_CARD_NUMBER_PATTERN.test(String(profile?.default_engineer_id ?? '').trim())
-  ) {
-    return 3;
-  }
-
-  return 1;
+  return STEP_ABOUT_YOU;
 }
