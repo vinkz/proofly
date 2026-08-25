@@ -11,6 +11,11 @@
  * - Two "visitors" in a week were crawlers reporting a perfectly square
  *   2000x2000 screen, no clicks, and ~430 synthetic mouse events. They are not
  *   people and should not sit in the same counts as people.
+ *
+ * `is_automated` is already wired into the PostHog project's internal/test
+ * account filters (`is_automated is_not true`, default-checked), so anything
+ * this file tags drops out of insights without further configuration. Widening
+ * the detection here is therefore the whole change.
  */
 
 /**
@@ -51,6 +56,30 @@ export function hasAutomationScreen(width: number | undefined, height: number | 
   return width === height && width >= 1000;
 }
 
+/**
+ * The browser saying, itself, that it is being driven.
+ *
+ * The WebDriver spec requires a conforming browser to report
+ * `navigator.webdriver === true` while automation is attached, so Puppeteer,
+ * Playwright and Selenium all set it and every real browser reports false.
+ * That makes it the one automation signal with no plausible false positive.
+ *
+ * Needed because the screen check above only recognises the *shape* of a
+ * crawler it has already met. Seven hits on 2026-08-25 came from an ordinary
+ * Chrome 148 user agent on an ordinary 1920x1080 screen — nothing about the
+ * viewport gave them away, and PostHog's own user-agent classifier called them
+ * `Regular` too. One pageview each, a fresh anonymous id every time, no
+ * interaction, three blog posts inside thirty seconds.
+ *
+ * This does not close the gap for good: a scraper running a stealth plugin
+ * patches the flag away, and one that never executes JavaScript never reaches
+ * this code at all. It costs a single property and catches everything that has
+ * not gone to that trouble.
+ */
+export function hasAutomationFlag(nav: { webdriver?: boolean } | null | undefined): boolean {
+  return nav?.webdriver === true;
+}
+
 /** Browser-environment properties to attach to every analytics event. */
 export function browserEnvProperties(): { in_app_browser: string; is_automated: boolean } {
   if (typeof window === 'undefined') {
@@ -59,6 +88,8 @@ export function browserEnvProperties(): { in_app_browser: string; is_automated: 
   const inApp = detectInAppBrowser(window.navigator?.userAgent);
   return {
     in_app_browser: inApp?.id ?? 'none',
-    is_automated: hasAutomationScreen(window.screen?.width, window.screen?.height),
+    is_automated:
+      hasAutomationScreen(window.screen?.width, window.screen?.height) ||
+      hasAutomationFlag(window.navigator),
   };
 }
