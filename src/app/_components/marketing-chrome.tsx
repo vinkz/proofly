@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { FREE_CP12_ROUTE } from '@/lib/cp12/free-tool';
 import { FREE_TOOLS_ROUTE } from '@/lib/free-tools';
 
 import { Button } from '@/components/ui/button';
@@ -34,8 +35,17 @@ export function MarketingHeader() {
           <Button asChild variant="outline" className="h-9 px-4 text-[14px] font-normal text-[var(--color-text-secondary)]">
             <Link href="/login">Log in</Link>
           </Button>
+          {/*
+            Points at the tool, not the signup form. An engineer who arrived
+            from an ad promising a free CP12 and clicked "Try free" landed on an
+            account wall instead: 16 seconds reading, three keystrokes, gone.
+            The free generator is the thing being advertised, and it needs no
+            account — so let them have it. Signup is still offered three times
+            in the landing body ("Create free account") and again by the tool
+            itself once a certificate exists to keep.
+          */}
           <Button asChild variant="primary" className="h-9 px-4 text-[14px]">
-            <Link href="/signup/step1">Try free</Link>
+            <Link href={FREE_CP12_ROUTE}>Try free</Link>
           </Button>
         </div>
       </div>

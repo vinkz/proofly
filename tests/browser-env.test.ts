@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectInAppBrowser, hasAutomationScreen, browserEnvProperties } from '@/lib/browser-env';
+import {
+  detectInAppBrowser,
+  hasAutomationFlag,
+  hasAutomationScreen,
+  browserEnvProperties,
+} from '@/lib/browser-env';
 
 /**
  * The fixtures are real: every user agent and screen size below was taken from
@@ -70,6 +75,32 @@ describe('hasAutomationScreen', () => {
   it('does not throw on missing dimensions', () => {
     expect(hasAutomationScreen(undefined, undefined)).toBe(false);
     expect(hasAutomationScreen(1000, undefined)).toBe(false);
+  });
+});
+
+describe('hasAutomationFlag', () => {
+  it('flags a driven browser', () => {
+    expect(hasAutomationFlag({ webdriver: true })).toBe(true);
+  });
+
+  it('leaves a real browser alone', () => {
+    // Every current browser defines this and reports false.
+    expect(hasAutomationFlag({ webdriver: false })).toBe(false);
+  });
+
+  it('does not throw when the property or the navigator is absent', () => {
+    expect(hasAutomationFlag({})).toBe(false);
+    expect(hasAutomationFlag(null)).toBe(false);
+    expect(hasAutomationFlag(undefined)).toBe(false);
+  });
+
+  it('catches the crawler the screen check cannot see', () => {
+    // 2026-08-25: ordinary Chrome 148 user agent, ordinary 1920x1080 screen.
+    // Nothing about the viewport gives it away — hasAutomationScreen says
+    // false, and correctly so, since that is a real resolution.
+    expect(hasAutomationScreen(1920, 1080)).toBe(false);
+    // The driven-browser flag is the only thing left that can tell.
+    expect(hasAutomationFlag({ webdriver: true })).toBe(true);
   });
 });
 
